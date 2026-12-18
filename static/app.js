@@ -1,204 +1,259 @@
-/* Super Mortgage Calculator — UI Logic (client-side only, no server needed) */
+"use strict";
 
-const form = document.getElementById("calc-form");
-const resultsDiv = document.getElementById("results");
-const errorBox = document.getElementById("error-box");
-
-function fmt(n) {
-  return "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function fmtPct(n) {
-  return Number(n).toFixed(2) + "%";
-}
-
-function set(id, value) {
-  document.getElementById(id).textContent = value;
-}
-
-function colorSign(id, value) {
-  const el = document.getElementById(id);
-  el.classList.remove("positive", "negative");
-  el.classList.add(value >= 0 ? "positive" : "negative");
-}
-
-/* --- Slider sync --- */
-const sliderPairs = [
-  { input: "home_price", slider: "home_price_slider" },
-  { input: "down_payment_pct", slider: "down_payment_pct_slider" },
-  { input: "loan_term_years", slider: "loan_term_years_slider" },
-  { input: "annual_interest_rate", slider: "annual_interest_rate_slider" },
-];
-
-sliderPairs.forEach(({ input, slider }) => {
-  const inputEl = document.getElementById(input);
-  const sliderEl = document.getElementById(slider);
-  if (!inputEl || !sliderEl) return;
-
-  sliderEl.addEventListener("input", () => {
-    inputEl.value = sliderEl.value;
-    debouncedCalc();
-  });
-
-  inputEl.addEventListener("input", () => {
-    const v = parseFloat(inputEl.value);
-    if (!isNaN(v)) sliderEl.value = v;
-  });
+const $ = id => document.getElementById(id);
+const currency = new Intl.NumberFormat("en-US", {
+  style: "currency", currency: "USD", maximumFractionDigits: 0
 });
-
-/* --- Dark mode toggle --- */
-const themeToggle = document.getElementById("theme-toggle");
-
-function applyTheme(dark) {
-  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-  localStorage.setItem("theme", dark ? "dark" : "light");
+const money = n => currency.format(Math.round(n) || 0);
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("theme-toggle").setAttribute("aria-pressed", dark);
 }
 
-// Init theme: respect localStorage, then system preference
-(function initTheme() {
-  const stored = localStorage.getItem("theme");
-  if (stored) {
-    applyTheme(stored === "dark");
-  } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-    applyTheme(true);
+try {
+  setTheme(localStorage.getItem("theme") === "dark");
+} catch {
+  setTheme(false);
+}
+$("theme-toggle").onclick = () => {
+  setTheme(document.documentElement.dataset.theme !== "dark");
+  try {
+    localStorage.setItem("theme", document.documentElement.dataset.theme);
+  } catch {
+    // Private browsing can disable persistent preferences.
   }
-})();
-
-themeToggle.addEventListener("click", () => {
-  const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-  applyTheme(!isDark);
-});
-
-/* --- Debounced real-time calculation --- */
-let debounceTimer = null;
-
-function debouncedCalc() {
-  clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(runCalculation, 300);
-}
-
-// Listen for input changes on all form fields
-form.querySelectorAll("input").forEach(input => {
-  input.addEventListener("input", debouncedCalc);
-});
-
-/* --- Chart colors --- */
-const CHART_COLORS = {
-  pi: "#6366f1",
-  tax: "#f59e0b",
-  ins: "#10b981",
-  hoa: "#8b5cf6",
-  pmi: "#ef4444",
 };
 
-/* --- Main calculation --- */
-function runCalculation() {
-  errorBox.classList.add("hidden");
+const form = $("calc-form");
+const costFields = [
+  ["tax", "Annual property tax", 6000, "$"],
+  ["insurance", "Annual home insurance", 1500, "$"],
+  ["hoa", "Monthly HOA fees", 0, "$"],
+  ["maintenance", "Annual upkeep (% of price)", 1, "%"],
+  ["pmi", "Annual PMI (% of loan)", 0.5, "%"],
+  ["closing", "Purchase fees (% of price)", 2, "%"],
+  ["sale", "Selling fees (% of sale price)", 5, "%"]
+];
+$("cost-inputs").innerHTML = costFields.map(([key, label, value, unit]) =>
+  `<div class="field"><label for="${key}">${label}</label>
+   <div class="input">${unit === "$" ? "$" : ""}<input id="${key}" inputmode="decimal" value="${value}">${unit === "%" ? "%" : ""}</div></div>`
+).join("");
 
-  try {
-    const mortgageInputs = {
-      homePrice: parseFloat(document.getElementById("home_price").value),
-      downPaymentPct: parseFloat(document.getElementById("down_payment_pct").value),
-      loanTermYears: parseInt(document.getElementById("loan_term_years").value),
-      annualInterestRate: parseFloat(document.getElementById("annual_interest_rate").value),
-      annualPropertyTax: parseFloat(document.getElementById("annual_property_tax").value || 0),
-      annualHomeownersInsurance: parseFloat(document.getElementById("annual_homeowners_insurance").value || 0),
-      monthlyHoa: parseFloat(document.getElementById("monthly_hoa").value || 0),
-      pmiAnnualRate: parseFloat(document.getElementById("pmi_annual_rate").value || 0),
-    };
+const limits = {
+  price:[1, 100000000], down:[0, 100], apr:[0, 50], rent:[0, 1000000],
+  appreciation:[-50, 50], rentGrowth:[-50, 50], returns:[-50, 50],
+  tax:[0, 10000000], insurance:[0, 10000000], hoa:[0, 1000000],
+  maintenance:[0, 100], pmi:[0, 100], closing:[0, 100], sale:[0, 100]
+};
+const sliders = ["price", "down", "rent"];
+const horizons = Array.from(document.querySelectorAll("[data-years]"));
+let horizon = 20;
+let scenario;
+let projection;
+let estimate;
 
-    const zip = document.getElementById("zip_code").value.trim();
-    const monthlyRent = parseFloat(document.getElementById("monthly_rent").value || 0);
-    const spyReturn = parseFloat(document.getElementById("spy_return").value || 10);
+function readValue(key) {
+  const raw = $(key).value.replaceAll(",", "").trim();
+  const [min, max] = limits[key];
+  const value = Number(raw);
+  if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(raw) || value < min || value > max) return null;
+  return value;
+}
 
-    // Validate
-    if (isNaN(mortgageInputs.homePrice) || mortgageInputs.homePrice <= 0) return;
-    if (isNaN(mortgageInputs.loanTermYears) || mortgageInputs.loanTermYears < 1) return;
+function formatField(key) {
+  const value = readValue(key);
+  if (value !== null) $(key).value = value.toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
 
-    // All calculations run client-side via calculator.js
-    const m = calculateMortgage(mortgageInputs);
-    const a = calculateAppreciation(mortgageInputs.homePrice, zip, m.totalPaid);
-    const snapshots = calculateRentVsBuy({
-      monthlyRent,
-      monthlyMortgagePITI: m.monthlyPITI,
-      downPayment: m.downPayment,
-      spyAnnualReturn: spyReturn,
-      loanTermYears: mortgageInputs.loanTermYears,
-    });
+function useZip() {
+  const zip = $("zip").value;
+  estimate = localEstimate(zip, NEARBY);
+  $("place").textContent = estimate.place || "";
+  $("appreciation").value = estimate.percent;
+  if (zip.length !== 5) $("place").textContent = "Enter 5 digits";
+}
 
-    // --- Render PITI ---
-    set("r-pi",   fmt(m.monthlyPI));
-    set("r-tax",  fmt(m.monthlyTax));
-    set("r-ins",  fmt(m.monthlyIns));
-    set("r-hoa",  fmt(m.monthlyHoa));
-    set("r-pmi",  fmt(m.monthlyPMI));
-    set("r-piti", fmt(m.monthlyPITI));
-    document.getElementById("pmi-row").style.display = m.pmiRequired ? "" : "none";
-
-    // --- Render donut chart ---
-    const segments = [
-      { label: "Principal & Interest", value: m.monthlyPI, color: CHART_COLORS.pi },
-      { label: "Property Tax", value: m.monthlyTax, color: CHART_COLORS.tax },
-      { label: "Insurance", value: m.monthlyIns, color: CHART_COLORS.ins },
-      { label: "HOA", value: m.monthlyHoa, color: CHART_COLORS.hoa },
-    ];
-    if (m.pmiRequired) {
-      segments.push({ label: "PMI", value: m.monthlyPMI, color: CHART_COLORS.pmi });
-    }
-    drawDonut("piti-donut", segments, { size: 180 });
-    renderLegend("piti-legend", segments);
-
-    // --- Render totals ---
-    set("r-dp",        fmt(m.downPayment));
-    set("r-principal", fmt(m.totalPrincipal));
-    set("r-interest",  fmt(m.totalInterest));
-    set("r-total-tax", fmt(m.totalTax));
-    set("r-total-ins", fmt(m.totalInsurance));
-    set("r-total-hoa", fmt(m.totalHoa));
-    set("r-total-pmi", fmt(m.totalPMI));
-    set("r-total",     fmt(m.totalPaid));
-    document.getElementById("pmi-total-row").style.display = m.pmiRequired ? "" : "none";
-
-    // --- Render appreciation ---
-    set("r-zip",    a.zip);
-    set("r-cagr",   fmtPct(a.cagrPct));
-    set("r-hv-now", fmt(a.currentValue));
-    set("r-hv-30",  fmt(a.futureValue30yr));
-
-    document.getElementById("r-net").textContent =
-      (a.netGainOrLoss >= 0 ? "+" : "") + fmt(a.netGainOrLoss);
-    colorSign("r-net", a.netGainOrLoss);
-
-    document.getElementById("r-roi").textContent =
-      (a.roiPct >= 0 ? "+" : "") + fmtPct(a.roiPct);
-    colorSign("r-roi", a.roiPct);
-
-    // --- Render Rent vs Buy table ---
-    const tbody = document.getElementById("r-rvb-body");
-    tbody.innerHTML = "";
-    snapshots.forEach(row => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td>Year ${row.year}</td>
-        <td>${fmt(row.monthlyRent)}</td>
-        <td>${fmt(row.monthlyMortgage)}</td>
-        <td>${fmt(row.monthlyInvestment)}</td>
-        <td><strong>${fmt(row.portfolioValue)}</strong></td>
-      `;
-      tbody.appendChild(tr);
-    });
-
-    resultsDiv.classList.remove("hidden");
-
-  } catch (err) {
-    errorBox.textContent = "Error: " + err.message;
-    errorBox.classList.remove("hidden");
+function refreshInputs(s) {
+  const custom = estimate.percent !== s.appreciation;
+  $("local").hidden = !custom;
+  const area = estimate.source === s.zip ? "ZIP estimate" :
+    estimate.source ? "Near " + estimate.source : "Default rate";
+  $("estimate").innerHTML = `<b>${s.appreciation}%</b> annual appreciation · ${custom ? "Custom" : area}`;
+  $("down-value").textContent = money(s.price * s.down / 100);
+  for (const key of sliders) {
+    const slider = $(key + "-slider");
+    if (s[key] > Number(slider.max)) slider.max = Math.ceil(s[key] / slider.step) * slider.step;
+    if (s[key] < Number(slider.min)) slider.min = 0;
+    slider.value = s[key];
+    const percent = (slider.value - slider.min) / (slider.max - slider.min) * 100;
+    slider.style.setProperty("--fill", percent + "%");
+    slider.setAttribute("aria-valuetext", key === "down" ? slider.value + "%" : money(slider.value));
+  }
+  for (const button of horizons) {
+    button.setAttribute("aria-pressed", Number(button.dataset.years) === horizon);
   }
 }
 
-/* --- Form submit (button click / Enter) --- */
-form.addEventListener("submit", (e) => {
-  e.preventDefault();
-  runCalculation();
-  resultsDiv.scrollIntoView({ behavior: "smooth", block: "start" });
+function amounts(id, rows) {
+  $(id).innerHTML = rows.map(([label, value]) =>
+    `<dt>${label}</dt><dd>${money(value)}</dd>`).join("");
+}
+
+function render() {
+  const s = scenario;
+  const { first, last, years } = projection;
+  const diff = Math.round(last.buy) - Math.round(last.rent);
+  $("buy-value").textContent = money(last.buy);
+  $("rent-value").textContent = money(last.rent);
+  $("verdict").parentElement.classList.toggle("orange", diff < 0);
+  $("verdict").innerHTML = diff === 0 ? `Both options are even after ${s.years} years.` :
+    `<b>${diff > 0 ? "Buying" : "Renting + investing"}</b> puts you <b>${money(Math.abs(diff))} ahead</b> after ${s.years} years.`;
+  $("quick").classList.toggle("negative", diff < 0);
+  $("quick").firstElementChild.textContent = diff === 0 ? "Even at year " + s.years :
+    `${diff > 0 ? "Buying" : "Renting"} leads by ${money(Math.abs(diff))} in year ${s.years}`;
+  drawChart(years);
+  const max = Math.max(first.cost, s.rent, 1);
+  $("monthly-buy").textContent = money(first.cost);
+  $("monthly-rent").textContent = money(s.rent);
+  $("buy-bar").style.width = first.cost / max * 100 + "%";
+  $("rent-bar").style.width = s.rent / max * 100 + "%";
+  $("saving").innerHTML = Math.abs(first.gap) < 0.5 ? "Both options cost the same in month one." :
+    `${first.gap > 0 ? "Renting" : "Buying"} frees up <b>${money(Math.abs(first.gap))}</b> to invest in the S&amp;P 500 in month one.`;
+  amounts("expenses", [
+    ["Principal and interest", first.payment], ["Property tax", s.tax / 12],
+    ["Home insurance", s.insurance / 12], ["HOA fees", s.hoa],
+    ["Private mortgage insurance", first.insurance], ["Upkeep", first.upkeep],
+    ["Total cost of owning", first.cost]
+  ]);
+  $("breakdown-title").textContent = "After " + s.years + " years";
+  amounts("equity", [
+    ["Projected home value", last.value], ["Remaining mortgage", -last.balance],
+    ["Selling fees", -last.sellingFees], ["Net sale proceeds", last.equity],
+    ["Owner’s investments", last.owner], ["Buying net worth", last.buy]
+  ]);
+  amounts("portfolio", [
+    ["Down payment invested", first.down], ["Purchase fees invested", first.purchaseFees],
+    ["Monthly contributions combined", last.invested - first.down - first.purchaseFees],
+    ["Investment growth", last.rent - last.invested], ["Renting net worth", last.rent]
+  ]);
+  if ($("yearly").open) renderTable();
+}
+
+function renderTable() {
+  $("year-rows").innerHTML = projection.years.map(y =>
+    `<tr><th scope="row">${y.year}</th><td>${money(y.value)}</td><td>${money(y.balance)}</td><td>${money(y.buy)}</td><td>${money(y.rent)}</td></tr>`
+  ).join("");
+}
+
+function calculate() {
+  const s = { zip: $("zip").value, term: Number($("term").value), years: horizon };
+  let invalid = null;
+  for (const key of Object.keys(limits)) {
+    s[key] = readValue(key);
+    $(key).setAttribute("aria-invalid", s[key] === null);
+    if (s[key] === null) invalid ||= key;
+  }
+  $("error").textContent = invalid ?
+    `Enter ${$(invalid).labels[0].textContent.toLowerCase()} between ${limits[invalid][0]} and ${limits[invalid][1]}. Showing the last valid projection.` : "";
+  $("share-button").disabled = Boolean(invalid) || !/^\d{5}$/.test(s.zip);
+  $("summary-error").textContent = $("error").textContent;
+  if (invalid) {
+    $("quick").firstElementChild.textContent = $("error").textContent.split(". ")[0];
+    return;
+  }
+  scenario = s;
+  refreshInputs(s);
+  projection = project(s);
+  render();
+}
+
+function loadScenario() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  form.reset();
+  $("price-slider").min = 50000;
+  $("price-slider").max = 1500000;
+  $("rent-slider").max = 6500;
+  if (/^\d{5}$/.test(params.get("zip"))) $("zip").value = params.get("zip");
+  useZip();
+  horizon = horizons.some(b => b.dataset.years === params.get("years")) ? Number(params.get("years")) : 20;
+  if (Array.from($("term").options).some(o => o.value === params.get("term"))) $("term").value = params.get("term");
+  for (const key of Object.keys(limits)) {
+    const fallback = $(key).value;
+    if (params.has(key)) $(key).value = params.get(key);
+    if (readValue(key) === null) $(key).value = fallback;
+    formatField(key);
+  }
+  calculate();
+}
+
+form.addEventListener("submit", event => event.preventDefault());
+form.addEventListener("input", ({ target }) => {
+  if (target.type === "range") {
+    const key = target.id.split("-")[0];
+    $(key).value = target.value;
+    formatField(key);
+  }
+  if (target.id === "zip") {
+    target.value = target.value.replace(/\D/g, "");
+    useZip();
+  }
+  calculate();
 });
+form.addEventListener("focusout", ({ target }) => {
+  if (Object.hasOwn(limits, target.id)) {
+    formatField(target.id);
+    calculate();
+  }
+});
+form.querySelector('[type="reset"]').onclick = event => {
+  event.preventDefault();
+  history.replaceState(null, "", location.pathname + location.search);
+  loadScenario();
+};
+$("local").onclick = () => { useZip(); calculate(); };
+$("edit-costs").onclick = () => {
+  $("costs").open = true;
+  $("costs").scrollIntoView({block:"center"});
+  $("tax").focus({preventScroll:true});
+};
+horizons.forEach(button => button.onclick = () => {
+  horizon = Number(button.dataset.years);
+  calculate();
+});
+$("yearly").ontoggle = () => { if ($("yearly").open) renderTable(); };
+$("about").onclick = () => $("method").showModal();
+$("share-button").onclick = () => {
+  const link = new URL(location.href);
+  link.hash = new URLSearchParams(scenario);
+  $("link").value = link.href;
+  $("copied").textContent = "";
+  $("sharing").showModal();
+};
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("link").value);
+    $("copied").textContent = "Copied!";
+  } catch {
+    $("link").select();
+    $("copied").textContent = "Select Copy on your device.";
+  }
+};
+document.querySelectorAll("dialog").forEach(dialog => {
+  dialog.querySelector(".close").onclick = () => dialog.close();
+  dialog.onclick = e => {
+    const rect = dialog.getBoundingClientRect();
+    if (e.target === dialog && (e.clientX < rect.left || e.clientX > rect.right ||
+      e.clientY < rect.top || e.clientY > rect.bottom)) dialog.close();
+  };
+});
+$("quick").onclick = e => {
+  e.preventDefault();
+  $("results").scrollIntoView();
+};
+new IntersectionObserver(([entry]) => {
+  $("quick").hidden = entry.boundingClientRect.top < innerHeight - 110;
+}, { rootMargin: "0px 0px -110px 0px" }).observe($("results"));
+window.addEventListener("hashchange", loadScenario);
+if (matchMedia("(max-width:760px)").matches) form.querySelector("details").open = false;
+loadScenario();
+new ResizeObserver(() => drawChart(projection.years)).observe($("plot"));

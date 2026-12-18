@@ -1,184 +1,52 @@
-/**
- * Super Mortgage Calculator — Core Calculation Engine (JavaScript)
- * Mirrors super_mortgage_calculator.py exactly for GitHub Pages deployment.
- */
+// Annual inputs are percentage points. Mortgage APR is nominal, investment
+// returns and appreciation are effective annual rates. Keep full precision
+// until display to avoid accumulating rounding errors over 360 payments.
+function project(s) {
+  const down = s.price * s.down / 100;
+  const loan = s.price - down;
+  const rate = s.apr / 1200;
+  const term = s.term * 12;
+  const payment = rate ? loan * rate / -Math.expm1(-term * Math.log1p(rate)) : loan / term;
+  const growth = (1 + s.returns / 100) ** (1 / 12);
+  const purchaseFees = s.price * s.closing / 100;
+  const upkeep = s.price * s.maintenance / 1200;
+  const overhead = s.tax / 12 + s.insurance / 12 + s.hoa + upkeep;
+  const pmi = loan * s.pmi / 1200;
+  let balance = loan;
+  let renter = down + purchaseFees;
+  let owner = 0;
+  let totalInterest = 0;
+  let invested = renter;
+  let first;
+  const years = [];
 
-// ---------------------------------------------------------------------------
-// 1. Standard Mortgage Engine
-// ---------------------------------------------------------------------------
-
-/**
- * M = P * r(1+r)^n / ((1+r)^n - 1)
- */
-function computeMonthlyPayment(principal, monthlyRate, nPayments) {
-    if (monthlyRate === 0) return principal / nPayments;
-    const factor = Math.pow(1 + monthlyRate, nPayments);
-    return principal * (monthlyRate * factor) / (factor - 1);
-}
-
-/**
- * @param {object} inputs
- * homePrice, downPaymentPct, loanTermYears, annualInterestRate,
- * annualPropertyTax, annualHomeownersInsurance, monthlyHoa, pmiAnnualRate
- * @returns {object} full mortgage result
- */
-function calculateMortgage(inputs) {
-    const {
-          homePrice,
-          downPaymentPct,
-          loanTermYears,
-          annualInterestRate,
-          annualPropertyTax = 0,
-          annualHomeownersInsurance = 0,
-          monthlyHoa = 0,
-          pmiAnnualRate = 0.5,
-    } = inputs;
-
-  const downPayment = homePrice * (downPaymentPct / 100);
-    const loanAmount = homePrice - downPayment;
-    const monthlyRate = (annualInterestRate / 100) / 12;
-    const nPayments = loanTermYears * 12;
-    const pmiRequired = downPaymentPct < 20;
-
-  const monthlyPI = computeMonthlyPayment(loanAmount, monthlyRate, nPayments);
-    const monthlyTax = annualPropertyTax / 12;
-    const monthlyIns = annualHomeownersInsurance / 12;
-    const monthlyPMI = pmiRequired ? (pmiAnnualRate / 100) * loanAmount / 12 : 0;
-
-  // Build amortization to get exact totals
-  let balance = loanAmount;
-    let totalInterest = 0;
-    let totalPrincipal = 0;
-
-  for (let month = 1; month <= nPayments; month++) {
-        const interest = +(balance * monthlyRate).toFixed(2);
-        let principalPart = +(monthlyPI - interest).toFixed(2);
-        if (month === nPayments) {
-                principalPart = +balance.toFixed(2);
-                balance = 0;
-        } else {
-                balance = +(balance - principalPart).toFixed(2);
-        }
-        totalInterest += interest;
-        totalPrincipal += principalPart;
+  function snapshot(year) {
+    const value = s.price * (1 + s.appreciation / 100) ** year;
+    const sellingFees = value * s.sale / 100;
+    const equity = value - sellingFees - balance;
+    years.push({ year, value, sellingFees, balance, equity, owner, invested,
+      totalInterest, buy: equity + owner, rent: renter });
   }
+  snapshot(0);
+  for (let month = 1; month <= s.years * 12; month++) {
+    const rent = s.rent * (1 + s.rentGrowth / 100) ** Math.floor((month - 1) / 12);
+    const insurance = balance > 0.8 * s.price ? pmi : 0;
+    const interest = balance * rate;
+    const installment = month <= term ? payment : 0;
+    const cost = installment + overhead + insurance;
+    const gap = cost - rent;
+    if (month === 1) first = { payment, insurance, upkeep, cost, gap, down, purchaseFees };
+    totalInterest += interest;
+    balance = month >= term ? 0 : Math.max(0, balance + interest - installment);
 
-  totalInterest = +totalInterest.toFixed(2);
-    totalPrincipal = +totalPrincipal.toFixed(2);
-
-  const monthlyPITI = +(monthlyPI + monthlyTax + monthlyIns + monthlyHoa + monthlyPMI).toFixed(2);
-
-  // Compute lifetime totals for tax, insurance, HOA, PMI
-  const totalTax = +(monthlyTax * nPayments).toFixed(2);
-    const totalInsurance = +(monthlyIns * nPayments).toFixed(2);
-    const totalHoa = +(monthlyHoa * nPayments).toFixed(2);
-    const totalPMI = +(monthlyPMI * nPayments).toFixed(2);
-
-  const totalPaid = +(downPayment + totalPrincipal + totalInterest + totalTax + totalInsurance + totalHoa + totalPMI).toFixed(2);
-
-  return {
-        downPayment: +downPayment.toFixed(2),
-        loanAmount: +loanAmount.toFixed(2),
-        pmiRequired,
-        monthlyPI: +monthlyPI.toFixed(2),
-        monthlyTax: +monthlyTax.toFixed(2),
-        monthlyIns: +monthlyIns.toFixed(2),
-        monthlyHoa: +monthlyHoa.toFixed(2),
-        monthlyPMI: +monthlyPMI.toFixed(2),
-        monthlyPITI,
-        totalInterest,
-        totalPrincipal,
-        totalTax,
-        totalInsurance,
-        totalHoa,
-        totalPMI,
-        totalPaid,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 2. Hyper-Local Real Estate Appreciation
-// ---------------------------------------------------------------------------
-
-/**
- * FV = PV * (1 + CAGR)^30
- */
-function calculateAppreciation(homePrice, zip, totalCostOfOwnership) {
-    const cagr = getZipCagr(zip);
-    const futureValue30yr = +(homePrice * Math.pow(1 + cagr, 30)).toFixed(2);
-    const netGainOrLoss = +(futureValue30yr - totalCostOfOwnership).toFixed(2);
-    const roiPct = totalCostOfOwnership
-      ? +((netGainOrLoss / totalCostOfOwnership) * 100).toFixed(2)
-          : 0;
-
-  return {
-        zip,
-        cagrPct: +(cagr * 100).toFixed(2),
-        currentValue: homePrice,
-        futureValue30yr,
-        totalCostOfOwnership: +totalCostOfOwnership.toFixed(2),
-        netGainOrLoss,
-        roiPct,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 3. Rent vs. Buy Opportunity Cost
-// ---------------------------------------------------------------------------
-
-/**
- * R_y = R_0 * (1.02)^floor(y/3)
- */
-function rentAtYear(baseRent, year) {
-    return baseRent * Math.pow(1.02, Math.floor(year / 3));
-}
-
-/**
- * Simulate month-by-month SPY investment.
- * Down payment invested at Year 0. Each month the difference
- * (mortgage PITI - current rent) is added if positive.
- *
- * @param {object} inputs monthlyRent, monthlyMortgagePITI, downPayment,
- * spyAnnualReturn, loanTermYears
- * @param {number[]} snapshotYears
- * @returns {object[]} array of snapshot objects
- */
-function calculateRentVsBuy(inputs, snapshotYears = [5, 10, 15, 20, 25, 30]) {
-    const {
-          monthlyRent,
-          monthlyMortgagePITI,
-          downPayment,
-          spyAnnualReturn = 10,
-          loanTermYears = 30,
-    } = inputs;
-
-  const monthlyReturn = Math.pow(1 + spyAnnualReturn / 100, 1 / 12) - 1;
-    let portfolio = downPayment;
-    const snapshots = [];
-    const totalMonths = loanTermYears * 12;
-    const snapshotSet = new Set(snapshotYears);
-
-  for (let month = 1; month <= totalMonths; month++) {
-        const year = Math.floor((month - 1) / 12); // 0-indexed
-      const currentRent = rentAtYear(monthlyRent, year);
-        const diff = monthlyMortgagePITI - currentRent;
-
-      portfolio = portfolio * (1 + monthlyReturn);
-        if (diff > 0) portfolio += diff;
-
-      if (month % 12 === 0) {
-              const yr = month / 12;
-              if (snapshotSet.has(yr)) {
-                        snapshots.push({
-                                    year: yr,
-                                    monthlyRent: +currentRent.toFixed(2),
-                                    monthlyMortgage: +monthlyMortgagePITI.toFixed(2),
-                                    monthlyInvestment: +Math.max(diff, 0).toFixed(2),
-                                    portfolioValue: +portfolio.toFixed(2),
-                        });
-              }
-      }
+    // Same initial funds and monthly budget. Whichever household spends
+    // less invests the difference at month-end, including after payoff.
+    renter = renter * growth + Math.max(gap, 0);
+    owner = owner * growth + Math.max(-gap, 0);
+    invested += Math.max(gap, 0);
+    if (month % 12 === 0) snapshot(month / 12);
   }
-
-  return snapshots;
+  return { years, first, last: years.at(-1) };
 }
+
+if (typeof module !== "undefined") module.exports = { project };

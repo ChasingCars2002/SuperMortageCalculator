@@ -2,7 +2,7 @@
 Super Mortgage Calculator — Flask Web Server
 """
 
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, send_from_directory
 from super_mortgage_calculator import (
     MortgageInputs,
     calculate_mortgage,
@@ -16,7 +16,7 @@ app = Flask(__name__)
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return send_from_directory(app.root_path, "index.html")
 
 
 @app.route("/api/calculate", methods=["POST"])

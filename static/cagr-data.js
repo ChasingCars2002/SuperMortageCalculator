@@ -142,6 +142,11 @@ const ZIP_CAGR = {
 
 const DEFAULT_CAGR = 0.04;
 
-function getZipCagr(zip) {
-  return ZIP_CAGR[zip.trim()] ?? DEFAULT_CAGR;
+function localEstimate(zip, nearby) {
+  const [place, neighbor] = nearby[zip] || [];
+  const source = Object.hasOwn(ZIP_CAGR, zip) ? zip : neighbor;
+  const rate = source ? ZIP_CAGR[source] : DEFAULT_CAGR;
+  return { place, source, percent: +(rate * 100).toFixed(2) };
 }
+
+if (typeof module !== "undefined") module.exports = { ZIP_CAGR, localEstimate };

@@ -1,186 +1,179 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Super Mortgage Calculator</title>
-  <link rel="stylesheet" href="static/style.css?v=3" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare the equity in a home with renting and investing the difference in the S&P 500. Adjust your ZIP code, mortgage, rent and time horizon.">
+  <title>Rent vs. Buy Calculator | Super Mortgage</title>
+  <link rel="icon" href="static/mark.svg">
+  <link rel="preload" href="static/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="static/style.css?v=4">
+  <script defer src="static/cagr-data.js?v=4"></script>
+  <script defer src="static/nearby.js?v=4"></script>
+  <script defer src="static/calculator.js?v=4"></script>
+  <script defer src="static/charts.js?v=4"></script>
+  <script defer src="static/app.js?v=4"></script>
 </head>
 <body>
-  <header>
-    <svg class="header-icon" width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-      <path d="M20 4L3 18h5v16h10v-10h4v10h10V18h5L20 4z" fill="rgba(255,255,255,0.9)"/>
-      <rect x="16" y="20" width="8" height="8" rx="1" fill="rgba(99,102,241,0.6)"/>
-    </svg>
-    <h1>Super <span>Mortgage</span> Calculator</h1>
-    <p class="subtitle">Amortization &middot; Appreciation &middot; Rent vs. Buy</p>
-    <button class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
-      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.7 2.5q-1.7 1-1.7 2.4M12 17h.01"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M5 12H4v7q0 2 2 2h12q2 0 2-2v-7h-1"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m2 11 10-9 10 9M5 9v12h5v-7h4v7h5V9"/></symbol>
+  <symbol id="trend" viewBox="0 0 24 24"><path d="m2 18 7-7 4 4 9-10m-7 0h7v7"/></symbol>
+  <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="bulb" viewBox="0 0 24 24"><path d="M9.5 18h5c0-4 4-4 4-9a6.5 6.5 0 0 0-13 0c0 5 4 5 4 9ZM10 21.5h4"/></symbol>
+</svg>
+<header>
+  <nav class="wrap" aria-label="Calculator">
+    <div class="brand"><img src="static/mark.svg" width="36" height="36" alt="">Super Mortgage</div>
+    <button id="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">
+      <svg viewBox="0 0 24 24"><path d="M21 14A9.2 9.2 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/></svg>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
     </button>
-  </header>
+    <button id="about" aria-label="How it works"><svg><use href="#help"/></svg><span>How it works</span></button>
+    <button id="share-button"><svg><use href="#share"/></svg><span>Share<span class="wide"> scenario</span></span></button>
+  </nav>
+</header>
+<main class="wrap">
+  <section class="intro">
+    <div>
+      <h1>Rent vs. buy calculator</h1>
+      <p>Compare buying a home with renting and investing the difference in the S&amp;P 500.</p>
+    </div>
+    <img src="static/neighborhood.svg" alt="" width="472" height="148">
+  </section>
 
-  <main>
-    <form id="calc-form">
-
-      <!-- SECTION: Mortgage -->
-      <section class="card">
-        <h2>Mortgage Details</h2>
-        <div class="grid-2">
-          <label>
-            Home Price ($)
-            <input type="number" id="home_price" value="500000" min="0" required />
-            <div class="slider-row">
-              <input type="range" id="home_price_slider" min="50000" max="2000000" step="10000" value="500000" aria-label="Home price slider" />
-            </div>
-          </label>
-          <label>
-            Down Payment (%)
-            <input type="number" id="down_payment_pct" value="20" min="0" max="100" step="0.1" required />
-            <div class="slider-row">
-              <input type="range" id="down_payment_pct_slider" min="0" max="100" step="0.5" value="20" aria-label="Down payment slider" />
-            </div>
-          </label>
-          <label>
-            Loan Term (years)
-            <input type="number" id="loan_term_years" value="30" min="1" max="50" required />
-            <div class="slider-row">
-              <input type="range" id="loan_term_years_slider" min="1" max="50" step="1" value="30" aria-label="Loan term slider" />
-            </div>
-          </label>
-          <label>
-            Annual Interest Rate (%)
-            <input type="number" id="annual_interest_rate" value="6.5" min="0" step="0.01" required />
-            <div class="slider-row">
-              <input type="range" id="annual_interest_rate_slider" min="0" max="15" step="0.05" value="6.5" aria-label="Interest rate slider" />
-            </div>
-          </label>
-          <label>
-            Annual Property Tax ($)
-            <input type="number" id="annual_property_tax" value="6000" min="0" />
-          </label>
-          <label>
-            Annual Homeowners Insurance ($)
-            <input type="number" id="annual_homeowners_insurance" value="1500" min="0" />
-          </label>
-          <label>
-            Monthly <span class="tip" data-tip="Homeowners Association — monthly community/building fee" tabindex="0">HOA</span> ($)
-            <input type="number" id="monthly_hoa" value="250" min="0" />
-          </label>
-          <label>
-            <span class="tip" data-tip="Private Mortgage Insurance — required when down payment is less than 20%" tabindex="0">PMI</span> Annual Rate (%, if &lt; 20% down)
-            <input type="number" id="pmi_annual_rate" value="0.5" min="0" step="0.01" />
-          </label>
+  <noscript>Please enable JavaScript to calculate your projection in this browser.</noscript>
+  <div class="layout">
+    <form class="panel controls" id="calc-form" autocomplete="off">
+      <div class="row">
+        <h2><svg><use href="#tune"/></svg>Your scenario</h2>
+        <button type="reset"><svg><use href="#reset"/></svg>Reset</button>
+      </div>
+      <div class="field">
+        <label for="zip">ZIP code</label>
+        <div class="input location"><svg><use href="#pin"/></svg><input id="zip" inputmode="numeric" maxlength="5" value="78701" pattern="[0-9]{5}" aria-describedby="place estimate"><span id="place"></span></div>
+        <div id="estimate" aria-live="polite"></div>
+      </div>
+      <div class="field">
+        <label for="price">Home price</label>
+        <div class="input">$<input id="price" value="500,000" inputmode="numeric"></div>
+        <input type="range" id="price-slider" aria-label="Home price" min="50000" max="1500000" step="5000">
+      </div>
+      <div class="field">
+        <label for="down">Down payment</label>
+        <div class="input"><input id="down" value="20" inputmode="decimal"><span>%</span><output id="down-value" for="price down"></output></div>
+        <input type="range" id="down-slider" aria-label="Down payment percentage" min="0" max="100" step="1">
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label for="apr">Mortgage rate</label>
+          <div class="input"><input id="apr" value="6.5" inputmode="decimal">%</div>
         </div>
-      </section>
-
-      <!-- SECTION: Appreciation -->
-      <section class="card">
-        <h2>Real Estate Appreciation</h2>
-        <div class="grid-2">
-          <label>
-            Property ZIP Code
-            <input type="text" id="zip_code" value="78701" maxlength="10" />
-          </label>
+        <div class="field">
+          <label for="term">Loan term</label>
+          <div class="input select"><select id="term"><option value="30">30 years</option><option value="20">20 years</option><option value="15">15 years</option><option value="10">10 years</option></select><svg><use href="#chevron"/></svg></div>
         </div>
-        <p class="hint">200+ ZIP codes with <span class="tip" data-tip="Compound Annual Growth Rate — average yearly price increase over 5 years" tabindex="0">CAGR</span> data across major US metros including NYC, LA, SF, Chicago, Miami, Seattle, Austin, Denver, Boston, Atlanta, Dallas, Houston, Phoenix, Portland, Nashville, DC, San Diego, Philadelphia, Minneapolis, Tampa, Raleigh, Salt Lake City, and Las Vegas. All others default to 4.0% national average.</p>
-      </section>
-
-      <!-- SECTION: Rent vs Buy -->
-      <section class="card">
-        <h2>Rent vs. Buy Analysis</h2>
-        <div class="grid-2">
-          <label>
-            Current Monthly Rent ($)
-            <input type="number" id="monthly_rent" value="2000" min="0" />
-          </label>
-          <label>
-            Expected S&amp;P 500 Annual Return (%)
-            <input type="number" id="spy_return" value="10" min="0" step="0.1" />
-          </label>
+      </div>
+      <div class="field">
+        <label for="rent">Monthly rent</label>
+        <div class="input">$<input id="rent" value="2,200" inputmode="numeric"><span>/mo</span></div>
+        <input type="range" id="rent-slider" aria-label="Monthly rent" min="0" max="6500" step="25">
+      </div>
+      <details open>
+        <summary>Growth assumptions<svg><use href="#chevron"/></svg></summary>
+        <div class="field">
+          <label for="appreciation">Annual home appreciation</label>
+          <div class="input"><input id="appreciation" inputmode="decimal">%<button id="local" type="button" hidden>Use ZIP rate</button></div>
         </div>
-        <p class="hint">Rent increases 2% every 3 years. Down payment + monthly difference vs. rent invested in SPY.</p>
-      </section>
-
-      <button type="submit" id="submit-btn">Calculate</button>
+        <div class="pair">
+          <div class="field"><label for="returns">S&amp;P 500 return</label><div class="input"><input id="returns" inputmode="decimal" value="8">%</div></div>
+          <div class="field"><label for="rentGrowth">Rent increase</label><div class="input"><input id="rentGrowth" inputmode="decimal" value="3">%</div></div>
+        </div>
+        <small>Annual rates. Future returns may vary.</small>
+      </details>
+      <details id="costs">
+        <summary>Taxes, fees &amp; upkeep<svg><use href="#chevron"/></svg></summary>
+        <div id="cost-inputs"></div>
+      </details>
+      <p id="error" role="alert"></p>
     </form>
 
-    <!-- RESULTS -->
-    <div id="results" class="hidden" aria-live="polite">
-
-      <section class="card result-card">
-        <h2>Monthly Payment Breakdown (<span class="tip" data-tip="Principal, Interest, Taxes & Insurance" tabindex="0">PITI</span>)</h2>
-        <div class="chart-container">
-          <canvas id="piti-donut" aria-label="PITI payment donut chart"></canvas>
-          <div class="legend" id="piti-legend"></div>
+    <a id="quick" href="#results" hidden><span></span><span>See chart<svg><use href="#chevron"/></svg></span></a>
+    <div class="results" id="results">
+      <section class="panel projection">
+        <div class="row">
+          <h2>Net worth over time</h2>
+          <div class="period" role="group" aria-label="Years to compare">
+            <button data-years="5" aria-pressed="false">5 yr</button>
+            <button data-years="10" aria-pressed="false">10 yr</button>
+            <button data-years="15" aria-pressed="false">15 yr</button>
+            <button data-years="20" aria-pressed="true">20 yr</button>
+            <button data-years="30" aria-pressed="false">30 yr</button>
+          </div>
         </div>
-        <table class="breakdown-table">
-          <tbody>
-            <tr><td>Principal &amp; Interest</td><td id="r-pi"></td></tr>
-            <tr><td>Property Tax</td><td id="r-tax"></td></tr>
-            <tr><td>Homeowners Insurance</td><td id="r-ins"></td></tr>
-            <tr><td>HOA</td><td id="r-hoa"></td></tr>
-            <tr id="pmi-row"><td>PMI</td><td id="r-pmi"></td></tr>
-            <tr class="total-row"><td>Total Monthly Payment</td><td id="r-piti"></td></tr>
-          </tbody>
-        </table>
+        <p id="summary-error"></p>
+        <div class="stats">
+          <div class="buy">
+            <div><i></i>Buying</div><strong id="buy-value"></strong>
+          </div>
+          <div class="rent">
+            <div><i></i>Renting + investing</div><strong id="rent-value"></strong>
+          </div>
+        </div>
+        <div class="plot" id="plot">
+          <svg id="chart" role="img" aria-label="Annual net worth chart. Exact amounts available in the yearly breakdown below."></svg>
+          <div id="tooltip" hidden></div>
+        </div>
+        <div class="insight" role="status">
+          <svg><use href="#bulb"/></svg><div id="verdict"></div>
+        </div>
       </section>
-
-      <section class="card result-card">
-        <h2>Total Cost Summary</h2>
-        <table class="breakdown-table">
-          <tbody>
-            <tr><td>Down Payment</td><td id="r-dp"></td></tr>
-            <tr><td>Total Principal Paid</td><td id="r-principal"></td></tr>
-            <tr><td>Total Interest Paid</td><td id="r-interest"></td></tr>
-            <tr><td>Total Property Tax</td><td id="r-total-tax"></td></tr>
-            <tr><td>Total Insurance</td><td id="r-total-ins"></td></tr>
-            <tr><td>Total HOA</td><td id="r-total-hoa"></td></tr>
-            <tr id="pmi-total-row"><td>Total PMI</td><td id="r-total-pmi"></td></tr>
-            <tr class="total-row"><td>Total Cost of Ownership</td><td id="r-total"></td></tr>
-          </tbody>
-        </table>
+      <section class="panel monthly">
+        <div class="row"><h2>Monthly comparison</h2><button id="edit-costs"><svg><use href="#tune"/></svg>Edit costs</button></div>
+        <div class="bar-row buy"><span><svg><use href="#home"/></svg>Buying</span><div><i id="buy-bar"></i></div><b id="monthly-buy"></b></div>
+        <div class="bar-row rent"><span><svg><use href="#trend"/></svg>Renting</span><div><i id="rent-bar"></i></div><b id="monthly-rent"></b></div>
+        <p id="saving"></p>
+        <details>
+          <summary>First month’s expenses<svg><use href="#chevron"/></svg></summary>
+          <dl id="expenses"></dl>
+        </details>
       </section>
-
-      <section class="card result-card">
-        <h2>Real Estate Appreciation Projection</h2>
-        <table class="breakdown-table">
-          <tbody>
-            <tr><td>ZIP Code</td><td id="r-zip"></td></tr>
-            <tr><td>5-Year CAGR</td><td id="r-cagr"></td></tr>
-            <tr><td>Current Home Value</td><td id="r-hv-now"></td></tr>
-            <tr><td>Estimated Value in 30 Years</td><td id="r-hv-30"></td></tr>
-            <tr><td>Net Gain / (Loss) vs. Cost</td><td id="r-net"></td></tr>
-            <tr class="total-row"><td>Real Estate ROI</td><td id="r-roi"></td></tr>
-          </tbody>
-        </table>
+      <section class="panel breakdown">
+        <h2 id="breakdown-title"></h2>
+        <dl id="equity"></dl>
+        <dl id="portfolio"></dl>
+        <details id="yearly">
+          <summary>Yearly breakdown<svg><use href="#chevron"/></svg></summary>
+          <div class="table-wrap"><table><thead><tr><th>Year</th><th>Home value</th><th>Loan left</th><th>Buying</th><th>Renting</th></tr></thead><tbody id="year-rows"></tbody></table></div>
+        </details>
       </section>
-
-      <section class="card result-card">
-        <h2>Rent vs. Buy — SPY Portfolio Schedule</h2>
-        <p class="hint">Assumes down payment invested at Year 0. Monthly difference (mortgage − rent) invested each month.</p>
-        <table class="schedule-table">
-          <thead>
-            <tr>
-              <th>Year</th>
-              <th>Rent/mo</th>
-              <th>Mortgage/mo</th>
-              <th>Investing/mo</th>
-              <th>SPY Portfolio Value</th>
-            </tr>
-          </thead>
-          <tbody id="r-rvb-body"></tbody>
-        </table>
-      </section>
-
     </div>
-
-    <div id="error-box" class="hidden error-box"></div>
-  </main>
-
-  <script src="static/cagr-data.js?v=3"></script>
-  <script src="static/calculator.js?v=3"></script>
-  <script src="static/charts.js?v=3"></script>
-  <script src="static/app.js?v=3"></script>
+  </div>
+</main>
+<footer class="wrap">Illustrative projections only. Taxes on investment gains, tax deductions and inflation are excluded.</footer>
+<dialog id="method" aria-labelledby="method-title">
+  <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
+  <h2 id="method-title">How it works</h2>
+  <p>Both households start with the same savings and spend the same total amount each month. Choose a time horizon to see what each would have if the home were sold then.</p>
+  <h3>Buying</h3>
+  <p>Home value grows at the selected annual rate. We subtract the remaining fixed-rate mortgage and selling costs. Monthly costs include principal, interest, property tax, insurance, maintenance and HOA fees. Private mortgage insurance (PMI) stops at 80% of the original home price. Costs other than the loan and PMI stay flat.</p>
+  <h3>Renting + investing</h3>
+  <p>The renter invests the down payment and avoided purchase fees in an S&amp;P 500 fund. Rent rises once a year. Each month the household with lower housing costs invests the difference, even after mortgage payoff. Investments compound monthly at the equivalent of the assumed annual return, with contributions at month-end.</p>
+  <h3>ZIP estimates</h3>
+  <p>The starting rates are illustrative estimates for 260 ZIP codes based on 2020–2025 metro trends. Where available, nearby ZIPs use the closest covered ZIP within about 15 miles in the same state. Other areas use a 4% default. Adjust the rates under Growth assumptions to test another outcome.</p>
+  <p>These projections use constant rates. They omit market volatility, income taxes, investment fees, renter’s insurance and moving costs. Actual outcomes can differ substantially.</p>
+</dialog>
+<dialog id="sharing" aria-labelledby="sharing-title">
+  <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
+  <h2 id="sharing-title">Share scenario</h2>
+  <p>Anyone with this link can see your ZIP code and assumptions.</p>
+  <div class="input"><input readonly id="link" aria-label="Scenario link"></div>
+  <button id="copy">Copy link</button><span id="copied" role="status"></span>
+</dialog>
 </body>
 </html>
