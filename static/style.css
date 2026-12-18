@@ -179,7 +179,7 @@ h3{font-size:1rem;margin:18px 0 0}
   .projection .row{gap:12px}
 }
 @media(max-width:410px){
-  .brand{font-size:1rem}
+  .brand{font-size:.94rem}
   nav{gap:11px}
   #share-button svg{display:none}
   #down-value{display:none}
@@ -209,8 +209,10 @@ h3{font-size:1rem;margin:18px 0 0}
 #theme-toggle[aria-pressed=false] svg:last-child,#theme-toggle[aria-pressed=true] svg:first-child{display:none}
 @media(max-width:375px){
   nav{gap:8px}
-  #share-button{padding:0 6px}
-  .brand{font-size:.92rem;gap:4px}
+  #share-button{width:34px;padding:0;flex:none}
+  #share-button svg{display:block}
+  #share-button span{display:none}
+  .brand{font-size:clamp(.76rem,4.4vw,.94rem);gap:4px}
   .brand img{width:23px;height:23px}
 }
 [data-theme=dark]{
